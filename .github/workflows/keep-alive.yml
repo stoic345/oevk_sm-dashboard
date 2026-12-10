@@ -7,18 +7,26 @@ name: "Keep Streamlit app awake"
 
 on:
   schedule:
-    # Alle 6 Stunden — deutlich häufiger als der Daten-Sync, weil die Inactivity-
-    # Erkennung von Streamlit Cloud "echten Traffic" sehen will, nicht bloß einen
-    # CI-Hit am Tagesanfang. 04:15 / 10:15 / 16:15 / 22:15 UTC.
-    - cron: "15 */6 * * *"
+    # Stündlich zu einer "krummen" Minute. Streamlit Cloud schickt die App nach
+    # 12 h ohne Besuch schlafen. GitHub führt geplante Läufe aber nur unzuverlässig
+    # aus: von "alle 6 h" kamen Ende 2026 nur ~2 Läufe/Tag an, mit Lücken bis 29 h.
+    # Mit stündlichem Plan bleibt auch bei vielen ausgelassenen Läufen jede Lücke
+    # deutlich unter 12 h. Öffentliches Repo -> Actions-Minuten kosten nichts.
+    - cron: "37 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Keine überlappenden Läufe, falls GitHub mehrere verspätete Läufe gleichzeitig startet.
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
 jobs:
   wake:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout this repo
         uses: actions/checkout@v5
@@ -35,5 +43,6 @@ jobs:
 
       - name: Wake the Streamlit app
         # ?nostats=1 unterdrückt die Zugriffsstatistik — der Keep-alive soll die
-        # Besucherzahlen nicht aufblähen (4 Aufrufe/Tag).
+        # Besucherzahlen nicht aufblähen (bis zu 24 Aufrufe/Tag).
+        # Schlägt fehl (rot + Mail an den Repo-Owner), wenn die App nicht erreichbar ist.
         run: python scripts/wake_streamlit.py "https://sm-dashboard.streamlit.app/?nostats=1"
